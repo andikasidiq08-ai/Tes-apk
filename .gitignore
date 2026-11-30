@@ -3,3 +3,7 @@ build/
 local.properties
 .idea/
 *.iml
+*.jks
+*.keystore
+# Kunci rilis TERENKRIPSI boleh di-commit oleh workflow "Buat Kunci Rilis"
+!signing/release.p12

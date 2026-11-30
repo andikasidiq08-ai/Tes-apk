@@ -8,9 +8,14 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: build-apk
+  cancel-in-progress: false
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -21,16 +26,62 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
-      - name: Build APK
-        run: ./gradlew assembleDebug --no-daemon
+      - name: Siapkan kunci tanda tangan
+        env:
+          RELEASE_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$RELEASE_PASS" ] && [ -f signing/release.p12 ]; then
+            KS="$GITHUB_WORKSPACE/signing/release.p12"
+            PASS="$RELEASE_PASS"
+            echo "SIGNING=release" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Kunci rilis belum disiapkan. Build uji memakai kunci sementara dan TIDAK dipublikasikan."
+            KS="$RUNNER_TEMP/temp.p12"
+            PASS="$(openssl rand -hex 24)"
+            keytool -genkeypair -keystore "$KS" -storetype PKCS12 -storepass "$PASS" -keypass "$PASS" \
+              -alias cuti -keyalg RSA -keysize 2048 -validity 30 -dname "CN=Build Uji" >/dev/null 2>&1
+            echo "SIGNING=temp" >> "$GITHUB_ENV"
+          fi
+          echo "::add-mask::$PASS"
+          HASH=$(keytool -exportcert -alias cuti -keystore "$KS" -storepass "$PASS" | openssl sha1 -binary | openssl base64)
+          echo "KS_FILE=$KS" >> "$GITHUB_ENV"
+          echo "KS_PASS=$PASS" >> "$GITHUB_ENV"
+          echo "SIG_HASH=$HASH" >> "$GITHUB_ENV"
 
-      - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk HaloTuan-${{ github.run_number }}.apk
+      - name: Build APK rilis
+        env:
+          CUTI_TENANT_ID: ${{ vars.CUTI_TENANT_ID }}
+          CUTI_CLIENT_ID: ${{ vars.CUTI_CLIENT_ID }}
+          CUTI_SP_HOST: ${{ vars.CUTI_SP_HOST }}
+          CUTI_SP_SITE: ${{ vars.CUTI_SP_SITE }}
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
 
-      - name: Publish to Releases
+      - name: Ringkasan
+        env:
+          CONFIGURED: ${{ vars.CUTI_CLIENT_ID != '' && vars.CUTI_TENANT_ID != '' && vars.CUTI_SP_HOST != '' && vars.CUTI_SP_SITE != '' }}
+        run: |
+          {
+            echo "## Hasil build #${GITHUB_RUN_NUMBER}"
+            echo ""
+            echo "| Item | Nilai |"
+            echo "|---|---|"
+            echo "| Kunci | \`$SIGNING\` |"
+            echo "| Konfigurasi M365 lengkap | \`$CONFIGURED\` |"
+            echo "| Package name | \`com.tuan.cuti\` |"
+            echo "| Signature hash (untuk Entra ID) | \`$SIG_HASH\` |"
+          } >> "$GITHUB_STEP_SUMMARY"
+          cp app/build/outputs/apk/release/app-release.apk "SistemCuti-${GITHUB_RUN_NUMBER}.apk"
+          sha256sum "SistemCuti-${GITHUB_RUN_NUMBER}.apk" | tee "SistemCuti-${GITHUB_RUN_NUMBER}.apk.sha256"
+
+      - name: Publikasikan ke Releases
+        if: env.SIGNING == 'release'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: build-${{ github.run_number }}
-          name: Build ${{ github.run_number }}
-          body: "Commit: ${{ github.event.head_commit.message }}"
-          files: HaloTuan-${{ github.run_number }}.apk
+          tag_name: v1.0.${{ github.run_number }}
+          name: Sistem Cuti 1.0.${{ github.run_number }}
+          body: |
+            Signature hash: `${{ env.SIG_HASH }}`
+            Commit: ${{ github.sha }}
+          files: |
+            SistemCuti-${{ github.run_number }}.apk
+            SistemCuti-${{ github.run_number }}.apk.sha256
