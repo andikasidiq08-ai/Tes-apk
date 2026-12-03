@@ -57,6 +57,30 @@ android {
                 storeType = "pkcs12"
             }
         }
+        // Kunci khusus APK DEMO (bukan rahasia; APK demo tidak punya akses ke data asli).
+        create("demo") {
+            storeFile = rootProject.file("signing/demo.p12")
+            storePassword = "demo-bukan-rahasia"
+            keyAlias = "demo"
+            keyPassword = "demo-bukan-rahasia"
+            storeType = "pkcs12"
+        }
+    }
+
+    flavorDimensions += "mode"
+    productFlavors {
+        create("prod") {
+            dimension = "mode"
+            buildConfigField("boolean", "DEMO", "false")
+            signingConfig = signingConfigs.getByName("release")
+        }
+        create("demo") {
+            dimension = "mode"
+            applicationIdSuffix = ".demo"
+            versionNameSuffix = "-demo"
+            buildConfigField("boolean", "DEMO", "true")
+            signingConfig = signingConfigs.getByName("demo")
+        }
     }
 
     buildTypes {
@@ -64,7 +88,6 @@ android {
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
-            signingConfig = signingConfigs.getByName("release")
         }
     }
 

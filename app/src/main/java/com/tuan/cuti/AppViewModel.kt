@@ -13,6 +13,7 @@ import com.tuan.cuti.auth.AuthManager
 import com.tuan.cuti.auth.LoginCancelledException
 import com.tuan.cuti.auth.NotSignedInException
 import com.tuan.cuti.data.AppData
+import com.tuan.cuti.data.DemoAccount
 import com.tuan.cuti.data.GraphClient
 import com.tuan.cuti.data.GraphException
 import com.tuan.cuti.data.Plan
@@ -49,8 +50,15 @@ enum class Screen(val title: String, val approverOnly: Boolean = false) {
 data class LeavePrefill(val start: LocalDate, val end: LocalDate, val type: String, val note: String)
 
 class AppViewModel(app: Application) : AndroidViewModel(app) {
-    private val auth = AuthManager(app)
-    private val repo = Repository(SharePoint(GraphClient { auth.token(AppConfig.graphScopes) }))
+    /** Hanya ada di APK DEMO; null di APK produksi. */
+    val demo = Backends.demo
+    val isDemo get() = demo != null
+    var demoAccount by mutableStateOf<DemoAccount?>(null); private set
+
+    private val auth by lazy { AuthManager(app) }
+    private var repo: Repository =
+        if (demo != null) Repository(demo.dataSource(demo.accounts.first()))
+        else Repository(SharePoint(GraphClient { auth.token(AppConfig.graphScopes) }))
 
     var state by mutableStateOf<UiState>(UiState.Loading); private set
     var screen by mutableStateOf(Screen.HOME)
@@ -67,6 +75,10 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     fun start() {
         if (started) return
         started = true
+        if (isDemo) {
+            state = UiState.SignedOut
+            return
+        }
         if (!AppConfig.isConfigured) {
             state = UiState.NotConfigured
             return
@@ -82,6 +94,20 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     fun lock() { locked = true }
     fun unlocked() { locked = false; lockError = null }
+
+    /** Login akun demo (hanya APK DEMO). */
+    fun demoSignIn(username: String, password: String) {
+        val d = demo ?: return
+        val acc = d.login(username, password)
+        if (acc == null) {
+            message = "Username atau password demo salah."
+            return
+        }
+        demoAccount = acc
+        repo = Repository(d.dataSource(acc))
+        screen = Screen.HOME
+        refresh()
+    }
 
     fun signIn(activity: Activity) = viewModelScope.launch {
         busy = true
@@ -126,7 +152,7 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun signOut() = viewModelScope.launch {
-        runCatching { auth.signOut() }
+        if (isDemo) demoAccount = null else runCatching { auth.signOut() }
         prefill = null
         screen = Screen.HOME
         state = UiState.SignedOut
@@ -164,6 +190,11 @@ class AppViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Admin: membuat daftar SharePoint. Meminta izin tambahan (Sites.Manage.All) secara interaktif. */
     fun provision(activity: Activity) = viewModelScope.launch {
+        if (isDemo) {
+            setupLog.clear()
+            setupLog += "Mode DEMO: tidak terhubung ke SharePoint. Fitur ini aktif di APK produksi."
+            return@launch
+        }
         busy = true
         setupLog.clear()
         try {

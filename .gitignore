@@ -7,3 +7,4 @@ local.properties
 *.keystore
 # Kunci rilis TERENKRIPSI boleh di-commit oleh workflow "Buat Kunci Rilis"
 !signing/release.p12
+!signing/demo.p12

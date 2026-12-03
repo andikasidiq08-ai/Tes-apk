@@ -54,6 +54,11 @@ class MainActivity : FragmentActivity() {
             BIOMETRIC_WEAK or DEVICE_CREDENTIAL
         }
         val can = BiometricManager.from(this).canAuthenticate(authenticators)
+        if (can != BiometricManager.BIOMETRIC_SUCCESS && vm.isDemo) {
+            // APK DEMO: tablet tanpa kunci layar tetap bisa dipakai untuk presentasi.
+            vm.unlocked()
+            return
+        }
         if (can != BiometricManager.BIOMETRIC_SUCCESS) {
             vm.lockError = "Tablet belum memiliki kunci layar. Demi keamanan, aktifkan PIN/pola/sidik jari " +
                 "di Setelan perangkat terlebih dahulu."

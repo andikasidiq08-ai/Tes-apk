@@ -501,6 +501,15 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, activity: Activity) {
     var confirmOut by remember { mutableStateOf(false) }
     var showSetup by remember { mutableStateOf(false) }
     ScreenColumn {
+        if (vm.isDemo) {
+            SectionCard("Mode DEMO") {
+                Text(
+                    "Anda masuk sebagai ${vm.demoAccount?.role}. Semua data adalah contoh, hanya ada di tablet ini, " +
+                        "dan kembali seperti semula saat aplikasi ditutup penuh. APK produksi tidak memiliki akun demo.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
         SectionCard("Akun") {
             KeyValue("Nama", data.me.name)
             KeyValue("Email", data.me.email)
@@ -521,7 +530,7 @@ fun SettingsScreen(vm: AppViewModel, data: AppData, activity: Activity) {
         }
         SectionCard("Tentang") {
             KeyValue("Versi", BuildConfig.VERSION_NAME)
-            KeyValue("Situs SharePoint", "${AppConfig.spHost}${AppConfig.spSitePath}")
+            KeyValue("Sumber data", if (vm.isDemo) "Data contoh (DEMO)" else "${AppConfig.spHost}${AppConfig.spSitePath}")
         }
         SectionCard("Admin") {
             TextButton(onClick = { showSetup = !showSetup }) { Text(if (showSetup) "Sembunyikan" else "Tampilkan alat admin") }

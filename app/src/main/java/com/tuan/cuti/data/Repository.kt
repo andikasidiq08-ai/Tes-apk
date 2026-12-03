@@ -17,7 +17,7 @@ import java.time.temporal.ChronoUnit
  *   (yang hanya bisa diubah admin/HR), dan pembuatnya bukan si pengaju sendiri.
  * - Jika pengajuan diubah SETELAH diputuskan, keputusan otomatis tidak berlaku.
  */
-class Repository(private val sp: SharePoint) {
+class Repository(private val sp: DataSource) {
 
     suspend fun load(): AppData = coroutineScope {
         val meD = async { sp.me() }

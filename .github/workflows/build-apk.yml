@@ -54,7 +54,7 @@ jobs:
           CUTI_CLIENT_ID: ${{ vars.CUTI_CLIENT_ID }}
           CUTI_SP_HOST: ${{ vars.CUTI_SP_HOST }}
           CUTI_SP_SITE: ${{ vars.CUTI_SP_SITE }}
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: ./gradlew assembleProdRelease assembleDemoRelease --no-daemon --stacktrace
 
       - name: Ringkasan
         env:
@@ -70,7 +70,8 @@ jobs:
             echo "| Package name | \`com.tuan.cuti\` |"
             echo "| Signature hash (untuk Entra ID) | \`$SIG_HASH\` |"
           } >> "$GITHUB_STEP_SUMMARY"
-          cp app/build/outputs/apk/release/app-release.apk "SistemCuti-${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/prod/release/app-prod-release.apk "SistemCuti-${GITHUB_RUN_NUMBER}.apk"
+          cp app/build/outputs/apk/demo/release/app-demo-release.apk "SistemCuti-DEMO-${GITHUB_RUN_NUMBER}.apk"
           sha256sum "SistemCuti-${GITHUB_RUN_NUMBER}.apk" | tee "SistemCuti-${GITHUB_RUN_NUMBER}.apk.sha256"
 
       - name: Publikasikan ke Releases
@@ -85,3 +86,14 @@ jobs:
           files: |
             SistemCuti-${{ github.run_number }}.apk
             SistemCuti-${{ github.run_number }}.apk.sha256
+
+      - name: Publikasikan APK DEMO
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: demo-${{ github.run_number }}
+          name: Sistem Cuti DEMO ${{ github.run_number }}
+          prerelease: true
+          body: |
+            APK DEMO: data contoh lokal, tanpa koneksi ke Microsoft 365 / SharePoint.
+            Jangan dipakai untuk data asli.
+          files: SistemCuti-DEMO-${{ github.run_number }}.apk

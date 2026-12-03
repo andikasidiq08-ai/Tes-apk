@@ -79,7 +79,16 @@ data class SpItem(
     val fields: JSONObject,
 )
 
-class SharePoint(private val graph: GraphClient) {
+/** Sumber data. Produksi = SharePoint; versi demo = data contoh di memori. */
+interface DataSource {
+    suspend fun me(): JSONObject
+    suspend fun items(list: String): List<SpItem>
+    suspend fun create(list: String, fields: JSONObject): SpItem
+    suspend fun update(list: String, id: String, fields: JSONObject)
+    suspend fun delete(list: String, id: String)
+}
+
+class SharePoint(private val graph: GraphClient) : DataSource {
     private var siteId: String? = null
 
     private fun enc(s: String) = URLEncoder.encode(s, "UTF-8").replace("+", "%20")
@@ -92,10 +101,10 @@ class SharePoint(private val graph: GraphClient) {
 
     private suspend fun listUrl(list: String) = "${GraphClient.BASE}/sites/${site()}/lists/${enc(list)}"
 
-    suspend fun me(): JSONObject =
+    override suspend fun me(): JSONObject =
         graph.get("${GraphClient.BASE}/me?\$select=displayName,mail,userPrincipalName")
 
-    suspend fun items(list: String): List<SpItem> {
+    override suspend fun items(list: String): List<SpItem> {
         val out = mutableListOf<SpItem>()
         var url: String? = "${listUrl(list)}/items?\$expand=fields&\$top=500"
         var guard = 0
@@ -108,14 +117,14 @@ class SharePoint(private val graph: GraphClient) {
         return out
     }
 
-    suspend fun create(list: String, fields: JSONObject): SpItem =
+    override suspend fun create(list: String, fields: JSONObject): SpItem =
         parse(graph.post("${listUrl(list)}/items", JSONObject().put("fields", fields)))
 
-    suspend fun update(list: String, id: String, fields: JSONObject) {
+    override suspend fun update(list: String, id: String, fields: JSONObject) {
         graph.patch("${listUrl(list)}/items/${enc(id)}/fields", fields)
     }
 
-    suspend fun delete(list: String, id: String) {
+    override suspend fun delete(list: String, id: String) {
         graph.delete("${listUrl(list)}/items/${enc(id)}")
     }
 

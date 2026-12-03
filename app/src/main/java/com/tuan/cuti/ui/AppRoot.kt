@@ -56,6 +56,14 @@ import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,7 +89,8 @@ fun AppRoot(vm: AppViewModel, activity: Activity, onUnlock: () -> Unit) {
                     "Isi GitHub Variables sesuai PANDUAN-SETUP.md lalu build ulang.",
             )
             UiState.Loading -> CenterLoading()
-            UiState.SignedOut -> LoginScreen(vm.busy) { vm.signIn(activity) }
+            UiState.SignedOut ->
+                if (vm.isDemo) DemoLoginScreen(vm) else LoginScreen(vm.busy) { vm.signIn(activity) }
             is UiState.Error -> ErrorScreen(s, vm, activity)
             is UiState.Ready -> MainScaffold(vm, s.data, activity)
         }
@@ -126,6 +135,56 @@ private fun LoginScreen(busy: Boolean, onSignIn: () -> Unit) {
         Spacer(Modifier.height(32.dp))
         Button(onClick = onSignIn, enabled = !busy, modifier = Modifier.widthIn(min = 240.dp)) {
             Text(if (busy) "Memproses…" else "Masuk dengan Microsoft")
+        }
+    }
+}
+
+@Composable
+private fun DemoLoginScreen(vm: AppViewModel) {
+    var user by rememberSaveable { mutableStateOf("") }
+    var pass by remember { mutableStateOf("") }
+    val snackbar = remember { SnackbarHostState() }
+    LaunchedEffect(vm.message) {
+        vm.message?.let { snackbar.showSnackbar(it); vm.message = null }
+    }
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }) { pad ->
+        Column(
+            Modifier.fillMaxSize().padding(pad).padding(32.dp).verticalScroll(rememberScrollState()),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+        ) {
+            Icon(Icons.Filled.EventNote, null, Modifier.size(72.dp), tint = MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.height(16.dp))
+            Text("Sistem Cuti", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("MODE DEMO", color = MaterialTheme.colorScheme.error, fontWeight = FontWeight.Bold)
+            Text(
+                "Data contoh di tablet ini saja. Tidak terhubung ke Microsoft 365 / SharePoint.",
+                textAlign = TextAlign.Center,
+                style = MaterialTheme.typography.bodySmall,
+            )
+            Spacer(Modifier.height(24.dp))
+            Column(Modifier.widthIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    user, { user = it.take(40) },
+                    label = { Text("Username") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    pass, { pass = it.take(64) },
+                    label = { Text("Password") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Button(
+                    onClick = { vm.demoSignIn(user, pass); pass = "" },
+                    enabled = user.isNotBlank() && pass.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Masuk") }
+                Text("Akun demo tersedia:", style = MaterialTheme.typography.labelLarge)
+                vm.demo?.accounts?.forEach {
+                    Text("• ${it.username} — ${it.role}", style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
     }
 }
@@ -213,7 +272,7 @@ private fun MainScaffold(vm: AppViewModel, data: AppData, activity: Activity) {
         Scaffold(
             topBar = {
                 TopAppBar(
-                    title = { Text(vm.screen.title) },
+                    title = { Text(if (vm.isDemo) "${vm.screen.title} · DEMO" else vm.screen.title) },
                     navigationIcon = {
                         if (!wide) {
                             IconButton(onClick = { scope.launch { drawerState.open() } }) {
